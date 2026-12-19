@@ -1,0 +1,35 @@
+{
+  "name": "hauhis-core-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/fira-code": "5.3.1",
+    "@fontsource/fira-sans": "5.3.1",
+    "@radix-ui/react-slot": "1.5.3",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.94.0",
+    "motion": "15.0.3",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "recharts": "3.11.3",
+    "tailwind-merge": "3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/jest-dom": "6.9.1",
+    "@testing-library/react": "16.3.0",
+    "@testing-library/user-event": "14.6.1",
+    "jsdom": "26.1.0",
+    "tailwindcss": "4.3.5",
+    "vite": "6.4.1",
+    "vitest": "3.2.4"
+  }
+}

@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+frontend/dist/
+data/
+.env
+
+.env.*
+.DS_Store
+.impeccable/
+docs/RECOVERED_CONTEXT.txt
+*.pem
+*.key
+*.sqlite*
+*.db
+*.log
+
+# Local design notes
+/DESIGN.md
+/PRODUCT.md
