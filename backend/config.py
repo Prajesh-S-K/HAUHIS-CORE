@@ -19,12 +19,13 @@ ROUTES = {'ROUTE_A': {'zone_id': 'ZONE_A', 'max_duration_s': 8,
     'localization': 'UNVERIFIED_TIMED_DEMO'}}
 
 class Settings:
-    def __init__(self, mode=None, data_dir=None):
+    def __init__(self, mode=None, data_dir=None, gateway_url=None):
         self.mode = mode or os.getenv('HAUHIS_MODE', 'simulator')
-        if self.mode not in ('simulator', 'hardware'):
-            raise ValueError('HAUHIS_MODE must be simulator or hardware')
+        if self.mode not in ('simulator', 'hardware', 'telemetry'):
+            raise ValueError('HAUHIS_MODE must be simulator, hardware, or telemetry')
         self.data_dir = Path(data_dir or os.getenv('HAUHIS_DATA_DIR', str(ROOT / 'data' / self.mode)))
-        self.gateway_url = 'http://192.168.4.1:80'
+        default_gw = 'http://192.168.4.1' if self.mode == 'telemetry' else 'http://192.168.4.1:80'
+        self.gateway_url = gateway_url or os.getenv('HAUHIS_GATEWAY_URL', default_gw)
         self.gateway_token = os.getenv('HAUHIS_GATEWAY_TOKEN', '')
         self.operator_key = os.getenv('HAUHIS_OPERATOR_KEY', '')
         self.camera_key = os.getenv('HAUHIS_CAMERA_KEY', '')

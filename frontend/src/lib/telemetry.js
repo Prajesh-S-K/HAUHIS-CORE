@@ -1,6 +1,8 @@
 export const METRICS={
   displacement_pct:{label:'Displacement emulator',unit:'%',min:0,max:100},
   gas_raw:{label:'Gas sensor response',unit:'raw',min:0,max:4095},
+  mq2_raw:{label:'MQ-2 gas raw',unit:'raw',min:0,max:4095},
+  potentiometer_raw:{label:'Potentiometer raw',unit:'raw',min:0,max:4095},
   gas_deviation_pct:{label:'Gas baseline departure',unit:'%',min:-100},
   temperature_c:{label:'Temperature',unit:'°C'},humidity_pct:{label:'Humidity',unit:'%',min:0,max:100},
   roll_deg:{label:'Roll',unit:'°'},pitch_deg:{label:'Pitch',unit:'°'},
@@ -11,7 +13,15 @@ export const METRICS={
 export function formatValue(value,unit=''){
   if(value==null||typeof value==='number'&&!Number.isFinite(value))return 'Unavailable';
   if(typeof value==='boolean')return value?'Active':'Clear';
+  if(typeof value==='object')return formatVector(value,unit);
   return `${typeof value==='number'?Number(value.toFixed(3)):value}${unit?' '+unit:''}`;
+}
+export function formatVector(vec,unit=''){
+  if(!vec||typeof vec!=='object')return 'Unavailable';
+  const axes=['x','y','z'].map(k=>typeof vec[k]==='number'&&Number.isFinite(vec[k])?Number(vec[k].toFixed(3)):null);
+  if(axes.every(v=>v===null))return 'Unavailable';
+  const body=axes.map((v,i)=>`${['x','y','z'][i]}:${v==null?'—':v}`).join(' ');
+  return unit?`${body} ${unit}`:body;
 }
 export function chartData(history,metric,staleSeconds=3){
   const result=[];

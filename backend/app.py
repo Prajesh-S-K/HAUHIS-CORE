@@ -14,16 +14,34 @@ from .db import Store
 from .engine import Engine
 from .gateway import Gateway
 from .control import Controller, ControlError
+from .live_telemetry import LiveTelemetry
 
 
-def create_app(settings=None, background=True, clock=time.time, mono=time.monotonic):
+def create_app(settings=None, background=True, clock=time.time, mono=time.monotonic, telemetry_transport=None):
     settings=settings or Settings()
     settings.data_dir.mkdir(parents=True,exist_ok=True)
-    images=settings.data_dir/'images';images.mkdir(exist_ok=True)
-    db=Store(settings.data_dir/'core.sqlite3');engine=Engine(db,clock);gateway=Gateway(settings)
-    control=Controller(db,gateway,clock,mono)
+    db=Store(settings.data_dir/'core.sqlite3')
+    is_telemetry=settings.mode=='telemetry'
+    if is_telemetry:
+        images=None;engine=None;gateway=None;control=None
+        live=LiveTelemetry(db,gateway_url=settings.gateway_url,clock=clock,transport=telemetry_transport)
+    else:
+        images=settings.data_dir/'images';images.mkdir(exist_ok=True)
+        engine=Engine(db,clock);gateway=Gateway(settings)
+        control=Controller(db,gateway,clock,mono)
+        live=None
     @asynccontextmanager
     async def lifespan(app):
+        if is_telemetry:
+            live_task=asyncio.create_task(live.run()) if background else None
+            yield
+            if live_task:
+                live_task.cancel()
+                try: await live_task
+                except asyncio.CancelledError: pass
+            await live.close()
+            db.db.close()
+            return
         task=asyncio.create_task(gateway.run(engine,control)) if background else None
         camera=asyncio.create_task(virtual_camera()) if background and gateway.virtual else None
         yield
@@ -39,7 +57,7 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
         await gateway.client.aclose()
         db.db.close()
     app=FastAPI(title='HAUHIS-CORE',version='1.0.0',lifespan=lifespan)
-    app.state.db=db;app.state.engine=engine;app.state.gateway=gateway;app.state.control=control
+    app.state.db=db;app.state.engine=engine;app.state.gateway=gateway;app.state.control=control;app.state.live=live
 
     @app.middleware('http')
     async def protection(request:Request,call_next):
@@ -47,6 +65,8 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
         # Same-origin API only. No permissive CORS and no proxy environment use.
         if origin and origin.rstrip('/') != str(request.base_url).rstrip('/'):
             return JSONResponse({'detail':'Cross-origin request denied'},status_code=403)
+        if is_telemetry and request.method not in ('GET','HEAD','OPTIONS'):
+            return JSONResponse({'detail':'Read-only S3 telemetry mode: mutations and commands are disabled'},status_code=403)
         length=request.headers.get('content-length')
         if length and (not length.isdigit() or int(length)>2_200_000):
             return JSONResponse({'detail':'Request too large'},status_code=413)
@@ -77,14 +97,17 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
 
     @app.get('/api/v1/state')
     async def state():
+        if is_telemetry: return live.snapshot()
         return engine.snapshot() | {'mode':settings.mode,'control':control.status(),'routes':ROUTES,
             'gateway_connected':clock()-db.get('gateway',{}).get('received',0)<=2}
     @app.get('/api/v1/history/{device}')
     async def history(device:str):
+        if is_telemetry: return live.history(device)
         rows=db.rows('SELECT received,payload FROM telemetry WHERE device=? ORDER BY received DESC,seq DESC LIMIT 120',(device,))[::-1]
         return [r | {'sensors':engine.validation.validate(json.loads(r['payload']))['sensors']} for r in rows]
     @app.get('/api/v1/incidents/{event_id}/replay')
     async def replay(event_id:str):
+        if is_telemetry: raise HTTPException(404,'Incidents unavailable in read-only telemetry mode')
         incident=db.db.execute('SELECT created FROM incidents WHERE id=?',(event_id,)).fetchone()
         if not incident:
             raise HTTPException(404,'Unknown incident')
@@ -99,6 +122,7 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
 
     @app.get('/api/v1/incidents/{event_id}')
     async def report(event_id:str):
+        if is_telemetry: raise HTTPException(404,'Incidents unavailable in read-only telemetry mode')
         try:
             result=engine.evidence.report(db,event_id)
             incident=result['incident']
@@ -190,6 +214,8 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
 
     @app.websocket('/api/v1/control/ws')
     async def ws(socket:WebSocket):
+        if is_telemetry:
+            await socket.close(code=1008);return
         origin=socket.headers.get('origin','')
         host=socket.headers.get('host','')
         if origin and origin not in ('http://'+host,'https://'+host):
@@ -247,6 +273,7 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
         return {'v':1,'image_id':image_id,'status':'ACCEPTED','sha256':digest}
     @app.get('/api/v1/evidence/{image_id}')
     async def image(image_id:str):
+        if is_telemetry: raise HTTPException(404,'Evidence unavailable in read-only telemetry mode')
         row=db.db.execute('SELECT filename FROM evidence WHERE id=?',(image_id,)).fetchone()
         if not row: raise HTTPException(404,'Image unavailable')
         return FileResponse(images/row[0])

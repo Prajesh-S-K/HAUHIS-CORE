@@ -8,7 +8,8 @@ export function ZoneMap({core,onInspect}){
  const nodes=core.state?.rules.nodes||{},selected=nodes[core.selected]?core.selected:null;
  const observation=selected?core.state?.devices[selected]:null;
  const unavailable=core.connectionFailed||core.state?.gateway_connected===false;
- const [layer,change]=useState('displacement_pct');
+ const [layer,change]=useState(()=>core.state?.mode==='telemetry'?'temperature_c':'displacement_pct');
+ React.useEffect(()=>{if(core.state?.mode==='telemetry'&&layer==='displacement_pct')change('temperature_c');},[core.state?.mode]);
  const [view,pan]=useState(null);
  const spec=METRICS[layer];
  const status=id=>unavailable?'Last known':core.state?.assessments.ZONE_A?.contributing_devices?.includes(id)?'Contributing':'';

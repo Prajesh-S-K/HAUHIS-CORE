@@ -273,3 +273,48 @@ describe('personal workspace and exhibition',()=>{
   expect(requests.some(r=>r.url.endsWith('/stop')&&JSON.parse(r.body).emergency)).toBe(true);
  });
 });
+
+describe('top bar Connections menu',()=>{
+ it('opens Connections X/4 inside App, keeps EMERGENCY STOP accessible, and closes on Escape without leaving focus view',async()=>{
+  const user=userEvent.setup();renderApp();await screen.findByText('ISOLATED SIMULATOR');
+  fireEvent.change(screen.getByLabelText('Focus view'),{target:{value:'logic'}});
+  const trigger=screen.getByRole('button',{name:/Connections 4\/4/});
+  await user.click(trigger);
+  expect(screen.getByRole('dialog',{name:'Connections'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'EMERGENCY STOP'})).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog',{name:'Connections'})).toBeNull();
+  expect(trigger).toHaveFocus();
+  expect(screen.getByLabelText('Focus view')).toHaveValue('logic');
+ });
+});
+
+describe('LIVE S3 READ ONLY telemetry mode',()=>{
+ it('renders raw S3 telemetry labels, vectors, unavailable rover and blocks UI mutations',async()=>{
+  state={
+   mode:'telemetry',read_only:true,gateway_connected:true,gateway_url:'http://192.168.4.1',
+   gateway:{boot:'s3-live',cursor:null,received:1000,reachable:true},data_loss:false,
+   control:{emergency_latched:true,armed:false,operator_connected:false,active_mission:null,read_only:true},
+   rules:BASE.rules,assessments:{},anomalies:[],incidents:[],missions:[],diagnostics:[],
+   devices:{
+    N01:{node_id:'N01',expected_node_id:'NODE_01',seq:7,health:'OK',age_s:.4,faults:[],sensors:{temperature_c:27.5,humidity_pct:58.2,gas_raw:1320,mq2_raw:1320,potentiometer_raw:640,dht_valid:true,mpu_valid:true,accel_g:{x:.01,y:-.02,z:.99},gyro_dps:{x:.2,y:-.1,z:.05}}},
+    N02:{node_id:'N02',expected_node_id:'NODE_02',seq:8,health:'OK',age_s:.5,faults:[],sensors:{temperature_c:28.1,humidity_pct:55.0,gas_raw:1200,mq2_raw:1200,potentiometer_raw:500,dht_valid:true,mpu_valid:true,accel_g:{x:0,y:0,z:1},gyro_dps:{x:0,y:0,z:0}}},
+    R01:{health:'UNAVAILABLE',age_s:null,sensors:{},faults:['unavailable'],unavailable:true},
+    'R01-CAM':{health:'UNAVAILABLE',age_s:null,sensors:{},faults:['unavailable'],unavailable:true},
+   },
+  };
+  const user=userEvent.setup();renderApp();
+  expect(await screen.findAllByText('LIVE S3 READ ONLY')).not.toHaveLength(0);
+  expect(screen.getByRole('button',{name:/Controls disabled in read-only telemetry mode/})).toBeDisabled();
+  expect(screen.getByText('Raw telemetry')).toBeVisible();
+  expect(screen.queryByText('Risk index')).toBeNull();
+  await user.click(screen.getByRole('link',{name:'Devices & sensors'}));
+  expect(await screen.findByText(/x:0\.01 y:-0\.02 z:0\.99 g/)).toBeVisible();
+  expect(screen.getByText(/x:0\.2 y:-0\.1 z:0\.05 °\/s/)).toBeVisible();
+  await user.click(screen.getByRole('link',{name:'Rover operations'}));
+  expect(await screen.findByText('Rover operations unavailable')).toBeVisible();
+  await user.click(screen.getByRole('link',{name:'Incident history'}));
+  expect(await screen.findByText('Incidents unavailable')).toBeVisible();
+  expect(requests.filter(r=>r.method&&r.method!=='GET')).toHaveLength(0);
+ });
+});

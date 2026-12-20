@@ -17,6 +17,25 @@ For physical tests, see [hardware setup](#real-hardware-mode--deliberate-opt-in)
 
 If port 8000 is busy, stop the previous server. On Linux, install your distribution’s Python venv package if environment creation fails.
 
+## Live S3 read-only telemetry mode (`HAUHIS_MODE=telemetry`)
+
+Use this mode when connecting to the ESP32-S3 gateway for **read-only** observation of `N01` and `N02` without enabling rover control, incidents, or simulated data.
+
+- **macOS / Linux:** `python3 start.py --telemetry`
+- **Windows:** `py start.py --telemetry`
+- **Manual:** `HAUHIS_MODE=telemetry HAUHIS_DATA_DIR=data/telemetry .venv/bin/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000`
+- **Dashboard:** <http://127.0.0.1:8000> (API state: <http://127.0.0.1:8000/api/v1/state>).
+- **Gateway default URL:** `http://192.168.4.1` (override only via `HAUHIS_GATEWAY_URL` for local testing).
+- **Separate database:** `data/telemetry/core.sqlite3` (never mixes with `data/simulator` or `data/hardware`).
+- **Behavior:** Polls **`GET /latest/N01` and `GET /latest/N02` concurrently every 1 s**. Expects `node_id` `NODE_01`/`NODE_02`, integer `packet`, `dht_valid`, `temperature_c`, `humidity_percent` (mapped to `humidity_pct`), `mq2_raw` (mapped to `gas_raw` and `mq2_raw`), `potentiometer_raw`, `mpu_valid`, and `accel_g` / `gyro_dps` `{x, y, z}`. Keeps 120 samples per node for `GET /api/v1/history/N01` and `/N02`.
+- **Safety:** Strictly **read-only** — blocks all `POST`/`PUT`/`PATCH`/`DELETE` routes (including `/api/v1/control/stop`, reset, arm, config, scenario, and uploads) with HTTP `403`, closes `/api/v1/control/ws` with `1008`, never sends gateway POSTs, marks `R01`/`R01-CAM` `UNAVAILABLE`, suppresses risk/incidents, and sets the Route planner to planning-only with local drills hidden.
+- **Troubleshooting:**
+  - *Gateway unreachable:* Confirm your laptop can reach `http://192.168.4.1/latest/N01` and `/latest/N02` on the gateway network; if all polls fail with network errors, `gateway_connected` reports `false`.
+  - *Gateway reachable but node `STALE` or `OFFLINE`:* Identical repeated `packet` payloads do not refresh freshness (past 3 s = `STALE`, past 10 s = `OFFLINE`). Check node power/link or inspect `last_error` in **Devices & sensors** for identity/JSON/HTTP errors.
+  - *`FAULT` on `N01`/`N02`:* Link is fresh, but `dht_valid` / `mpu_valid` is `false` or a value is missing/non-finite (`dht`, `mpu`, `mq2_raw`, `potentiometer_raw`).
+  - *`403` on control/config actions:* Expected in `LIVE S3 READ ONLY` mode; restart with `python3 start.py` to return to simulator mode.
+  - *Port 8000 busy:* Stop the existing server on port 8000 before starting telemetry mode.
+
 ## Manual installation
 
 From the repository root on macOS or Linux run the following commands.

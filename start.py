@@ -25,9 +25,15 @@ def main():
         for args in (["ci"], ["run", "build"]):
             subprocess.run([npm, *args], cwd=WEB, check=True)
         (ROOT / ".venv/.ready").touch()
-    env = dict(os.environ, HAUHIS_MODE="simulator", HAUHIS_ENABLE_HARDWARE="NO",
-               HAUHIS_DATA_DIR=str(ROOT / "data/simulator"))
-    print("Simulator only. Open http://127.0.0.1:8000 after startup.", flush=True)
+    telemetry = "--telemetry" in sys.argv
+    if telemetry:
+        env = dict(os.environ, HAUHIS_MODE="telemetry", HAUHIS_ENABLE_HARDWARE="NO",
+                   HAUHIS_DATA_DIR=str(ROOT / "data/telemetry"))
+        print("LIVE S3 READ ONLY telemetry mode (GET /latest/N01 and /latest/N02 only; no control commands). Open http://127.0.0.1:8000 after startup.", flush=True)
+    else:
+        env = dict(os.environ, HAUHIS_MODE="simulator", HAUHIS_ENABLE_HARDWARE="NO",
+                   HAUHIS_DATA_DIR=str(ROOT / "data/simulator"))
+        print("Simulator only. Open http://127.0.0.1:8000 after startup.", flush=True)
     subprocess.run([PYTHON, "-m", "uvicorn", "backend.app:app", "--host", "127.0.0.1",
                     "--port", "8000"], env=env, check=True)
 

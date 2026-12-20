@@ -9,6 +9,9 @@ export function Incidents({core}){
  const [replayId,replay]=useState(null);
  const [query,Q]=useState(''),[filter,F]=useState('ALL');
  const {state,report,loadReport,act,api}=core;
+ if(state?.mode==='telemetry'){
+  return <Card className="panel"><CardHeader><div><CardTitle>Incidents unavailable</CardTitle><CardDescription>LIVE S3 READ ONLY mode</CardDescription></div></CardHeader><CardContent><div className="empty-state compact"><FileText size={32}/><strong>Read-only raw telemetry only</strong><p>Risk assessment, hazard incidents, inspection missions, and camera uploads are disabled in LIVE S3 READ ONLY mode so simulated history is never mixed with real node readings.</p></div></CardContent></Card>;
+ }
  const items=(state?.incidents||[]).filter(i=>(filter==='ALL'||i.status===filter)&&`${i.id} ${i.zone} ${i.status}`.toLowerCase().includes(query.toLowerCase()));
  const exportReport=()=>{const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=report.incident.id+'.json';a.click();URL.revokeObjectURL(u);};
  async function upload(file){

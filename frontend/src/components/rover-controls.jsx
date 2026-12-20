@@ -7,6 +7,9 @@ import {StatusBadge} from './device-cards';
 const DIRECTIONS=[['FORWARD',ArrowUp],['LEFT',ArrowLeft],['BACKWARD',ArrowDown],['RIGHT',ArrowRight]];
 export function RoverControls({core}){
  const {state,armed,operatorKey,setOperatorKey,act,api,arm,stop,command,held}=core;
+ if(state?.mode==='telemetry'){
+  return <Card className="panel"><CardHeader><div><CardTitle>Rover operations unavailable</CardTitle><CardDescription>LIVE S3 READ ONLY mode</CardDescription></div><span className="control-icon"><LockKeyhole size={22}/></span></CardHeader><CardContent><div className="route-notice"><ShieldAlert size={18}/><div><strong>Read-only telemetry mode</strong><p>R01 rover and R01-CAM camera are unavailable. Reset, operator authorization, manual drive, bounded inspections, WebSocket control, and stop commands are disabled both in the UI and on the server.</p></div></div></CardContent></Card>;
+ }
  const latched=state?.control.emergency_latched;
  return <div className="rover-layout">
   <Card className="panel"><CardHeader><div><CardTitle>{latched?'Emergency latch active':armed?'Operator authorized':'Motion locked'}</CardTitle><CardDescription>R01 · deliberate authorization required</CardDescription></div><span className={'control-icon '+(armed?'authorized':'')} >{armed?<Unlock size={22}/>:<LockKeyhole size={22}/>}</span></CardHeader><CardContent>

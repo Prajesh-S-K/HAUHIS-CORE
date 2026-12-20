@@ -19,7 +19,8 @@ export function SensorChart({core}){
   const stale=core.historyFailed||['STALE','OFFLINE'].includes(health)||Boolean(core.connectionFailed)||state?.gateway_connected===false;
   const freshness=!state?'Waiting':stale?'Last known data':'Updating';
   const data=useMemo(()=>chartData(history,metric,state?.rules.stale_s),[history,metric,state?.rules.stale_s]);
-  const baseline=state?.rules.baseline[metric],delta=state?.rules.delta[metric];
+  const isTelemetry=state?.mode==='telemetry';
+  const baseline=isTelemetry?undefined:state?.rules.baseline[metric],delta=isTelemetry?undefined:state?.rules.delta[metric];
   const domain=chartDomain(data,metric,baseline,delta);
   const valid=data.map(p=>p.value).filter(v=>typeof v==='number');
   const latest=data.at(-1)?.value;
@@ -52,7 +53,7 @@ export function SensorChart({core}){
       <Line dataKey="value" stroke="var(--selection)" strokeWidth={2} dot={paired.length===1} connectNulls={false} isAnimationActive={false}/>
       </LineChart></ResponsiveContainer></div>:<p>No valid comparison readings for {selected}.</p>}</section>}
       {incidents.map(i=><p className="incident-mark" key={i.id}>Incident opened · {new Date(i.created*1000).toLocaleTimeString()} · {i.id}</p>)}
-      <div className="chart-legend"><span><i className="legend-line"/>Observed</span>{Number.isFinite(baseline)&&<span><i className="legend-line baseline"/>Baseline</span>}{thresholds.length>0&&<span><i className="legend-line threshold"/>Demo departure</span>}<span className="legend-note">Gaps preserve unavailable data</span></div>
+      <div className="chart-legend"><span><i className="legend-line"/>Observed</span>{Number.isFinite(baseline)&&<span><i className="legend-line baseline"/>Baseline</span>}{thresholds.length>0&&<span><i className="legend-line threshold"/>Demo departure</span>}<span className="legend-note">{isTelemetry?'Raw S3 telemetry · uncalibrated · gaps preserve unavailable data':'Gaps preserve unavailable data'}</span></div>
       <details className="observations"><summary>Inspect latest observations</summary><div className="table-scroll"><table><thead><tr><th>Received</th><th>{spec.label}</th></tr></thead><tbody>{data.filter(d=>!d.gap).slice(-10).reverse().map((d,i)=><tr key={i}><td>{new Date(d.time).toLocaleTimeString()}</td><td>{formatValue(d.value,spec.unit)}</td></tr>)}</tbody></table></div></details>
     </CardContent>
   </Card>;
