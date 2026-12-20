@@ -1,17 +1,19 @@
 # HAUHIS-CORE
 
+**Testing the ESP32-S3?** Open the [Antigravity test guide and report template](docs/S3_TEST.md) first.
+
 Offline laboratory command centre for two fixed monitoring nodes, an ESP32-S3 gateway, a rover and an independent camera. FastAPI + SQLite + React/Vite. Seven deterministic intelligence modules; no paid services, cloud inference, map tiles or runtime internet dependency.
 
 ## Run locally
 
 1. Install [Python 3.11+](https://www.python.org/downloads/) and [Node.js 22+ with npm](https://nodejs.org/). Open a new terminal.
-2. Choose **Code → Download ZIP** on GitHub, extract it and open a terminal in the folder containing `start.py`. Alternatively run `git clone https://github.com/Prajesh-S-K/HAUHIS-CORE.git` and `cd HAUHIS-CORE`.
+2. Choose **Code → Download ZIP** on GitHub, extract it and open a terminal in the folder containing `start.py`. Alternatively run `git clone --branch test/s3-telemetry https://github.com/Prajesh-S-K/HAUHIS-CORE.git` and `cd HAUHIS-CORE`.
 3. Run **`py start.py` on Windows** or **`python3 start.py` on macOS/Linux**. The first run needs internet to install dependencies and build the dashboard.
 4. Open [the dashboard](http://127.0.0.1:8000). Keep the terminal open. Stop with Ctrl+C. Repeat the same command to restart offline. Add `--setup` after updates to reinstall and rebuild.
 
 ## Test the gateway and rover
 
-The launcher always uses the simulated gateway and rover. Check [live state](http://127.0.0.1:8000/api/v1/state) for `"mode":"simulator"`, then follow the [demo](#try-an-integrated-demonstration). Check that releasing a direction stops the virtual rover and that emergency stop blocks further movement.
+The launcher defaults to the simulated gateway and rover. Check [live state](http://127.0.0.1:8000/api/v1/state) for `"mode":"simulator"`, then follow the [demo](#try-an-integrated-demonstration). Check that releasing a direction stops the virtual rover and that emergency stop blocks further movement.
 
 For physical tests, see [hardware setup](#real-hardware-mode--deliberate-opt-in) and the [gateway protocol](docs/PROTOCOL.md). Device firmware is separate. Verify telemetry with motor power disconnected before any movement test.
 
