@@ -11,6 +11,7 @@ import {DeviceReadings} from './components/device-readings';
 import {SensorChart} from './components/sensor-chart';
 import {ZoneMap} from './components/zone-map';
 import {RoutePlanner} from './components/route-planner';
+import {DemoDispatchPanel} from './components/demo-dispatch';
 import {RoverControls} from './components/rover-controls';
 const Incidents=React.lazy(()=>import('./components/incidents').then(m=>({default:m.Incidents})));
 import {Engineering} from './components/engineering';
@@ -22,15 +23,15 @@ export function ThemeToggle(){
  return <div className="theme-toggle" role="group" aria-label="Colour theme">{[['light',Sun],['dark',Moon],['system',Monitor]].map(([name,Icon])=><Button key={name} variant="ghost" size="icon" aria-label={`${name[0].toUpperCase()+name.slice(1)} theme`} aria-pressed={theme===name} title={`${name[0].toUpperCase()+name.slice(1)} theme`} onClick={()=>setTheme(name)}><Icon/></Button>)}</div>;
 }
 function IncidentFocus({core,navigate}){
- const telemetry=core.state?.mode==='telemetry';
- if(telemetry){
+ const telemetry=core.state?.mode==='telemetry',demo=core.state?.mode==='demo';
+ if(telemetry||demo){
   const n01=core.state?.devices?.N01,n02=core.state?.devices?.N02;
   return <aside className="incident-focus" aria-labelledby="incident-focus-title">
-   <div className="focus-title"><h2 id="incident-focus-title">Raw S3 telemetry</h2><StatusBadge status="READ_ONLY"/></div>
-   <h3>LIVE S3 READ ONLY</h3>
-   <p className="focus-description">Direct HTTP GET observations from /latest/N01 and /latest/N02. Uncalibrated raw readings only — risk scoring, hazard latching, incidents, rover R01 and camera are disabled in this mode.</p>
-   <dl className="condition-facts">{[['N01',n01],['N02',n02]].map(([id,d])=><div key={id}><dt>{id} ({d?.expected_node_id||'—'})</dt><dd>{d?.health||'OFFLINE'} · pkt {d?.seq??'—'}</dd></div>)}<div><dt>Gateway</dt><dd>{core.state?.gateway_connected?'Reachable':'Unreachable'}</dd></div><div><dt>Rover / camera</dt><dd>UNAVAILABLE</dd></div></dl>
-   <div className="focus-action"><Button variant="outline" className="wide" onClick={()=>navigate('devices')}>Inspect raw channels & vectors<ArrowUpRight/></Button><p>Control commands, WebSocket, mutations and gateway POSTs are blocked server-side and in the UI.</p></div>
+   <div className="focus-title"><h2 id="incident-focus-title">{demo?'Live demo telemetry':'Raw S3 telemetry'}</h2><StatusBadge status={demo?(core.state?.demo?.armed?'ARMED':'DISARMED'):'READ_ONLY'}/></div>
+   <h3>{demo?'REAL S3 + WIRELESS ROVER':'LIVE S3 READ ONLY'}</h3>
+   <p className="focus-description">{demo?'Direct HTTP GET observations from /latest/N01 and /latest/N02 paired with deliberate armed wireless dispatch to rover E1 (R01).':'Direct HTTP GET observations from /latest/N01 and /latest/N02. Uncalibrated raw readings only — risk scoring, hazard latching, incidents, rover R01 and camera are disabled in this mode.'}</p>
+   <dl className="condition-facts">{[['N01',n01],['N02',n02]].map(([id,d])=><div key={id}><dt>{id} ({d?.expected_node_id||'—'})</dt><dd>{d?.health||'OFFLINE'} · pkt {d?.seq??'—'}</dd></div>)}<div><dt>Gateway</dt><dd>{core.state?.gateway_connected?'Reachable':'Unreachable'}</dd></div><div><dt>Rover R01</dt><dd>{demo?(core.state?.demo?.rover_connected?'Connected':'Offline'):'UNAVAILABLE'}</dd></div></dl>
+   <div className="focus-action"><Button variant="outline" className="wide" onClick={()=>navigate('devices')}>Inspect raw channels & vectors<ArrowUpRight/></Button><p>{demo?'Physical dispatch requires deliberate Arm Demo and keeps emergency cutoff active.':'Control commands, WebSocket, mutations and gateway POSTs are blocked server-side and in the UI.'}</p></div>
   </aside>;
  }
  const a=core.state?.assessments?.ZONE_A;
@@ -49,14 +50,14 @@ function IncidentFocus({core,navigate}){
  </aside>;
 }
 function OperationsStatus({core}){
- const telemetry=core.state?.mode==='telemetry';
+ const telemetry=core.state?.mode==='telemetry',demo=core.state?.mode==='demo';
  const nodes=Object.keys(core.state?.rules.nodes||{}),fresh=core.connectionFailed?0:nodes.filter(d=>core.state.devices[d]?.health==='OK').length;
  const a=core.state?.assessments?.ZONE_A,control=core.state?.control;
- return <div className="operations-status"><div><span>Area under observation</span><strong>ZONE A</strong></div><div><span>Fixed nodes / healthy</span><strong>{fresh} <small>/ {nodes.length||2}</small></strong></div><div><span>Rover authority</span><strong className={core.armed?'authority-live':''}>{telemetry?'READ ONLY':control?.emergency_latched?'STOP LATCHED':core.armed?'AUTHORIZED':'DISARMED'}</strong></div><div><span>Zone condition</span><strong>{telemetry?'Raw telemetry':a?.hazard_state||"Waiting"}</strong></div></div>;
+ return <div className="operations-status"><div><span>Area under observation</span><strong>ZONE A</strong></div><div><span>Fixed nodes / healthy</span><strong>{fresh} <small>/ {nodes.length||2}</small></strong></div><div><span>Rover authority</span><strong className={(core.armed||core.state?.demo?.armed)?'authority-live':''}>{telemetry?'READ ONLY':control?.emergency_latched?'STOP LATCHED':(demo?core.state?.demo?.armed:core.armed)?'AUTHORIZED':'DISARMED'}</strong></div><div><span>Zone condition</span><strong>{demo?(core.state?.demo?.offline_nodes?.length?'NODE LOST':'Live demo'):telemetry?'Raw telemetry':a?.hazard_state||"Waiting"}</strong></div></div>;
 }
 function Overview({core,navigate}){
  const recent=(core.state?.diagnostics||[]).filter(d=>['INCIDENT_CREATED','IMAGE_ATTACHED','MISSION_AUTHORIZED','INCIDENT_CLOSED','GATEWAY_RESTART'].includes(d.kind)).slice(0,3);
- return <><OperationsStatus core={core}/><RoutePlanner core={core}/><div className="operations-desk"><ZoneMap core={core} onInspect={()=>navigate('devices')}/><IncidentFocus core={core} navigate={navigate}/></div><Explorer core={core}/><div className="observation-desk"><div><DeviceCards core={core}/><section className="watch-log"><div><h2>Recent activity</h2><Button variant="ghost" size="sm" onClick={()=>navigate('incidents')}>Incident history<ArrowUpRight/></Button></div>{recent.length?<ol>{recent.map(d=><li key={d.id}><time>{new Date(d.time*1000).toLocaleTimeString()}</time><button onClick={()=>{const id=JSON.parse(d.detail).event_id;if(id)core.loadReport(id);navigate('incidents')}}>{d.kind.replaceAll('_',' ')}</button></li>)}</ol>:<p>No incident activity recorded. Incoming observations remain available in Devices & sensors.</p>}</section></div><SensorChart core={core}/></div></>;
+ return <><OperationsStatus core={core}/><DemoDispatchPanel core={core}/><RoutePlanner core={core}/><div className="operations-desk"><ZoneMap core={core} onInspect={()=>navigate('devices')}/><IncidentFocus core={core} navigate={navigate}/></div><Explorer core={core}/><div className="observation-desk"><div><DeviceCards core={core}/><section className="watch-log"><div><h2>Recent activity</h2><Button variant="ghost" size="sm" onClick={()=>navigate('incidents')}>Incident history<ArrowUpRight/></Button></div>{recent.length?<ol>{recent.map(d=><li key={d.id}><time>{new Date(d.time*1000).toLocaleTimeString()}</time><button onClick={()=>{const id=JSON.parse(d.detail).event_id;if(id)core.loadReport(id);navigate('incidents')}}>{d.kind.replaceAll('_',' ')}</button></li>)}</ol>:<p>No incident activity recorded. Incoming observations remain available in Devices & sensors.</p>}</section></div><SensorChart core={core}/></div></>;
 }
 export default function App(){
  const core=useCore();
@@ -74,7 +75,7 @@ export default function App(){
  },[mobile,sidebarOpen]);
  function navigate(id){if(id!==page&&core.armed)stop();setPage(id);location.hash=id;Open(false);window.scrollTo({top:0,behavior:'instant'});}
  const openIncidents=state?.incidents.filter(i=>i.status==='OPEN').length||0;
- const connected=Boolean(state?.gateway_connected&&!core.connectionFailed),hardware=state?.mode==='hardware',telemetry=state?.mode==='telemetry';
+ const connected=Boolean(state?.gateway_connected&&!core.connectionFailed),hardware=state?.mode==='hardware',telemetry=state?.mode==='telemetry',demo=state?.mode==='demo';
  return <div className={'app-shell '+(collapsed&&!mobile?'sidebar-collapsed':'')}>
   <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus();}}>Skip to main content</a>
   {mobile&&sidebarOpen&&<button className="sidebar-backdrop" aria-label="Dismiss navigation" onClick={()=>{Open(false);menuRef.current?.focus();}}/>}
@@ -84,7 +85,7 @@ export default function App(){
    <div className="sidebar-bottom">{mobile&&<Button variant="destructive" className="drawer-emergency" disabled={telemetry} aria-label={telemetry?'Controls disabled in read-only telemetry mode':'EMERGENCY STOP'} onClick={()=>stop(true)}><OctagonX/>{telemetry?'READ ONLY':'EMERGENCY STOP'}</Button>}<div className="network-identity"><span className="status-dot"/><strong>{telemetry?'Live S3 telemetry':hardware?'Hardware session':'Prototype laboratory'}</strong><p>{telemetry?'Read-only GET · /latest/N01, N02':hardware?'Authorized local network':'Isolated devices / local only'}</p></div><div className="sidebar-footer"><span>HAUHIS-CORE</span><span>v1.0</span></div></div>
   </aside>
   <div className="workspace" inert={mobile&&sidebarOpen}><header className="topbar"><div className="breadcrumb"><Button ref={menuRef} variant="ghost" size="icon" aria-label={mobile?(sidebarOpen?'Close navigation':'Open navigation'):(collapsed?'Expand sidebar':'Collapse sidebar')} aria-controls="main-navigation" aria-expanded={mobile?sidebarOpen:!collapsed} onClick={()=>mobile?Open(!sidebarOpen):Collapse(!collapsed)}>{mobile?<Menu/>:collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}</Button><span>C01</span><ChevronRight size={12}/><strong>{NAV.find(n=>n.id===page).label}</strong></div><div className="topbar-actions"><ConnectionsMenu core={core}/><ThemeToggle/><Button variant="destructive" className="emergency" disabled={telemetry} aria-label={telemetry?'Controls disabled in read-only telemetry mode':'EMERGENCY STOP'} onClick={()=>stop(true)}><OctagonX/><span>{telemetry?'READ ONLY':'EMERGENCY STOP'}</span></Button></div></header>
-   <main id="main-content" tabIndex="-1" className="main-content"><div className="page-heading"><div><h1>{DETAILS[page][0]}</h1><p>{DETAILS[page][1]}</p></div><div className="session-info"><div className={'mode-pill '+(telemetry?'telemetry':hardware?'hardware':'')}><span className="status-dot"/>{state?(telemetry?'LIVE S3 READ ONLY':hardware?'REAL HARDWARE':'ISOLATED SIMULATOR'):'CONNECTING'}</div><span className={'connection '+(connected?'':'disconnected')}>{connected?<Wifi size={14}/>:<WifiOff size={14}/>}Gateway {telemetry?(connected?'reachable':'unreachable'):(connected?'connected':'unavailable')}</span></div></div>
+   <main id="main-content" tabIndex="-1" className="main-content"><div className="page-heading"><div><h1>{DETAILS[page][0]}</h1><p>{DETAILS[page][1]}</p></div><div className="session-info"><div className={'mode-pill '+(telemetry?'telemetry':(hardware||demo)?'hardware':'')}><span className="status-dot"/>{state?(demo?'LIVE DEMO DISPATCH':telemetry?'LIVE S3 READ ONLY':hardware?'REAL HARDWARE':'ISOLATED SIMULATOR'):'CONNECTING'}</div><span className={'connection '+(connected?'':'disconnected')}>{connected?<Wifi size={14}/>:<WifiOff size={14}/>}Gateway {(telemetry||demo)?(connected?'reachable':'unreachable'):(connected?'connected':'unavailable')}</span></div></div>
     <WorkspaceTools core={core} page={page} navigate={navigate} nav={NAV} drawer={sidebarOpen}/>
     {error&&<div role="alert" className="error"><ShieldAlert size={18}/><span>{error}</span><Button variant="ghost" size="icon" aria-label="Dismiss error" onClick={()=>core.setError('')}><X/></Button></div>}
     {page==='overview'&&<Overview core={core} navigate={navigate}/>}

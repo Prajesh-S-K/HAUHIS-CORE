@@ -1,6 +1,6 @@
 # Grid Route Planner & Simulated Inspection Walkthrough
 
-> **Notice (Vishwakarma Stage 3 team):** This feature is **strictly planning and isolated client-side simulation only**. It **never** sends `MOVE`, `START_MISSION`, or any other hardware command, never disables existing safety latches, and does **not** claim live rover localization. Four motors are reported wired; physical integration has not been verified, and simulation cannot prove hardware performance or mine safety.
+The grid planner runs in the browser. Use it to preview a path. The [wireless dispatch panel](../DEMO_SETUP.md) has its own route field. Copy and check the route before arming. Grid coordinates do not track the physical rover.
 
 ## What It Does
 

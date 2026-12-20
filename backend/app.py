@@ -15,30 +15,46 @@ from .engine import Engine
 from .gateway import Gateway
 from .control import Controller, ControlError
 from .live_telemetry import LiveTelemetry
+from .rover_demo import RoverDemoController
 
 
-def create_app(settings=None, background=True, clock=time.time, mono=time.monotonic, telemetry_transport=None):
+def create_app(settings=None, background=True, clock=time.time, mono=time.monotonic, telemetry_transport=None, rover_transport=None):
     settings=settings or Settings()
     settings.data_dir.mkdir(parents=True,exist_ok=True)
     db=Store(settings.data_dir/'core.sqlite3')
     is_telemetry=settings.mode=='telemetry'
-    if is_telemetry:
+    is_demo=settings.mode=='demo'
+    is_s3=is_telemetry or is_demo
+    if is_s3:
         images=None;engine=None;gateway=None;control=None
         live=LiveTelemetry(db,gateway_url=settings.gateway_url,clock=clock,transport=telemetry_transport)
+        demo=RoverDemoController(db,live,clock=clock,rover_url=getattr(settings,'rover_url',''),transport=rover_transport) if is_demo else None
     else:
         images=settings.data_dir/'images';images.mkdir(exist_ok=True)
         engine=Engine(db,clock);gateway=Gateway(settings)
         control=Controller(db,gateway,clock,mono)
-        live=None
+        live=None;demo=None
     @asynccontextmanager
     async def lifespan(app):
-        if is_telemetry:
+        if is_s3:
+            async def demo_loop():
+                while True:
+                    await demo.tick()
+                    await asyncio.sleep(1.0)
             live_task=asyncio.create_task(live.run()) if background else None
+            demo_task=asyncio.create_task(demo_loop()) if (background and demo) else None
             yield
+            if demo_task:
+                demo_task.cancel()
+                try: await demo_task
+                except asyncio.CancelledError: pass
             if live_task:
                 live_task.cancel()
                 try: await live_task
                 except asyncio.CancelledError: pass
+            if demo:
+                await demo.stop(emergency=False, reason='SERVER_SHUTDOWN')
+                await demo.close()
             await live.close()
             db.db.close()
             return
@@ -57,7 +73,7 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
         await gateway.client.aclose()
         db.db.close()
     app=FastAPI(title='HAUHIS-CORE',version='1.0.0',lifespan=lifespan)
-    app.state.db=db;app.state.engine=engine;app.state.gateway=gateway;app.state.control=control;app.state.live=live
+    app.state.db=db;app.state.engine=engine;app.state.gateway=gateway;app.state.control=control;app.state.live=live;app.state.demo=demo
 
     @app.middleware('http')
     async def protection(request:Request,call_next):
@@ -97,17 +113,18 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
 
     @app.get('/api/v1/state')
     async def state():
+        if is_demo: return demo.enrich_snapshot(live.snapshot())
         if is_telemetry: return live.snapshot()
         return engine.snapshot() | {'mode':settings.mode,'control':control.status(),'routes':ROUTES,
             'gateway_connected':clock()-db.get('gateway',{}).get('received',0)<=2}
     @app.get('/api/v1/history/{device}')
     async def history(device:str):
-        if is_telemetry: return live.history(device)
+        if is_s3: return live.history(device)
         rows=db.rows('SELECT received,payload FROM telemetry WHERE device=? ORDER BY received DESC,seq DESC LIMIT 120',(device,))[::-1]
         return [r | {'sensors':engine.validation.validate(json.loads(r['payload']))['sensors']} for r in rows]
     @app.get('/api/v1/incidents/{event_id}/replay')
     async def replay(event_id:str):
-        if is_telemetry: raise HTTPException(404,'Incidents unavailable in read-only telemetry mode')
+        if is_s3: raise HTTPException(404,'Incidents unavailable in S3 telemetry/demo mode')
         incident=db.db.execute('SELECT created FROM incidents WHERE id=?',(event_id,)).fetchone()
         if not incident:
             raise HTTPException(404,'Unknown incident')
@@ -122,7 +139,7 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
 
     @app.get('/api/v1/incidents/{event_id}')
     async def report(event_id:str):
-        if is_telemetry: raise HTTPException(404,'Incidents unavailable in read-only telemetry mode')
+        if is_s3: raise HTTPException(404,'Incidents unavailable in S3 telemetry/demo mode')
         try:
             result=engine.evidence.report(db,event_id)
             incident=result['incident']
@@ -209,12 +226,77 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
     @app.post('/api/v1/control/stop')
     async def stop(request:Request,p:dict):
         # Stop is always allowed; authorization is required to reset/arm, never to halt.
+        if is_demo:
+            return await demo.stop(emergency=p.get('emergency') is True, reason='OPERATOR_STOP')
         await control.stop('OPERATOR_STOP',emergency=p.get('emergency') is True)
         return control.status()
 
+    # --- Task 04: Real node-failure wireless rover demo endpoints (HAUHIS_MODE=demo) ---
+    def require_demo():
+        if not is_demo:
+            raise HTTPException(404,'Demo wireless dispatch disabled (start with HAUHIS_MODE=demo)')
+
+    @app.post('/api/v1/demo/rover/heartbeat')
+    async def demo_rover_heartbeat(p:dict):
+        require_demo()
+        try: return demo.record_heartbeat(p)
+        except ValueError as exc: raise HTTPException(422,str(exc))
+
+    @app.get('/api/v1/demo/rover/status')
+    async def demo_rover_status():
+        require_demo()
+        return demo.status()
+
+    @app.post('/api/v1/demo/arm')
+    async def demo_arm(p:dict=None):
+        require_demo()
+        p=p or {}
+        try:
+            return demo.arm(target_route_map=p.get('routes'), rover_url=p.get('rover_url'))
+        except (RuntimeError,ValueError) as exc:
+            raise HTTPException(409,str(exc))
+
+    @app.post('/api/v1/demo/disarm')
+    async def demo_disarm():
+        require_demo()
+        return demo.disarm()
+
+    @app.post('/api/v1/demo/route')
+    async def demo_set_route(p:dict):
+        require_demo()
+        try:
+            cleaned=demo.set_planned_route(str(p.get('target_id','N01')), str(p.get('route','')))
+            return {'target_id':p.get('target_id','N01'),'route':cleaned}
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.post('/api/v1/demo/dispatch')
+    async def demo_manual_dispatch(p:dict):
+        require_demo()
+        try:
+            res=await demo.dispatch_to_node(
+                str(p.get('target_id','N01')),
+                route_text=p.get('route'),
+                trigger='MANUAL_ARMED_DISPATCH',
+            )
+            return res or {'status':'SKIPPED_DUPLICATE'}
+        except (RuntimeError,ValueError) as exc:
+            raise HTTPException(409,str(exc))
+
+    @app.post('/api/v1/demo/stop')
+    async def demo_stop(p:dict=None):
+        require_demo()
+        p=p or {}
+        return await demo.stop(emergency=p.get('emergency',True) is not False, reason=str(p.get('reason','OPERATOR_STOP')))
+
+    @app.post('/api/v1/demo/reset')
+    async def demo_reset():
+        require_demo()
+        return await demo.reset()
+
     @app.websocket('/api/v1/control/ws')
     async def ws(socket:WebSocket):
-        if is_telemetry:
+        if is_s3:
             await socket.close(code=1008);return
         origin=socket.headers.get('origin','')
         host=socket.headers.get('host','')
