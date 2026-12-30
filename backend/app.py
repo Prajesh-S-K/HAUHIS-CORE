@@ -1,3 +1,5 @@
+import os
+from . import manual_rover
 import asyncio
 import hashlib
 import json
@@ -73,6 +75,7 @@ def create_app(settings=None, background=True, clock=time.time, mono=time.monoto
         await gateway.client.aclose()
         db.db.close()
     app=FastAPI(title='HAUHIS-CORE',version='1.0.0',lifespan=lifespan)
+    manual_rover.install(app, os.getenv("HAUHIS_MANUAL_ROVER_URL") if settings.mode == "simulator" else None)
     app.state.db=db;app.state.engine=engine;app.state.gateway=gateway;app.state.control=control;app.state.live=live;app.state.demo=demo
 
     @app.middleware('http')

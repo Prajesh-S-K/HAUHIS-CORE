@@ -7,6 +7,8 @@ When a sensor node stops reporting, an underground operator loses visibility int
 
 The prototype combines two stationary nodes, an ESP32-S3 Wi-Fi gateway, a local dashboard and a four-wheel ESP32 rover. The operator reviews the route and arms the system. The backend watches for a previously seen node going offline and sends a route to the rover over the local network.
 
+**Rover V2** · [Drive manually or run supervised timed sequences over a hotspot](docs/MANUAL_ROVER.md) from Rover operations. This local option is disabled by default.
+
 ## What the team demonstrated
 
 During the recorded trial, the team disconnected **N01** while **N02** continued reporting. The dashboard issued the route `F3;STOP` over Wi-Fi. E1 acknowledged the command, ran the timed movement and reported completion.

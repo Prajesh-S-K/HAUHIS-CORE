@@ -41,7 +41,10 @@ def main():
     else:
         env = dict(os.environ, HAUHIS_MODE="simulator", HAUHIS_ENABLE_HARDWARE="NO",
                    HAUHIS_DATA_DIR=str(ROOT / "data/simulator"))
-        print("Simulator only. Open http://127.0.0.1:8000 after startup.", flush=True)
+        if env.get("HAUHIS_MANUAL_ROVER_URL"):
+            print("Simulator with separate LIVE rover controls at http://127.0.0.1:8000/#control", flush=True)
+        else:
+            print("Simulator only. Open http://127.0.0.1:8000 after startup.", flush=True)
     subprocess.run([PYTHON, "-m", "uvicorn", "backend.app:app", "--host", host,
                     "--port", "8000"], env=env, check=True)
 

@@ -19,3 +19,4 @@ docs/RECOVERED_CONTEXT.txt
 # Local design notes
 /DESIGN.md
 /PRODUCT.md
+firmware/**/secrets.h
